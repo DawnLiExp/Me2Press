@@ -30,7 +30,7 @@ enum ComicFolderResolver {
     // Intake only needs the first match. Conversion uses the same filter for every page.
     nonisolated static func imageFiles(in folder: URL) -> FileManager.DirectoryEnumerator? {
         FileManager.default.enumerator(
-            at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            at: folder, includingPropertiesForKeys: [.fileSizeKey],
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
         )
     }
@@ -38,7 +38,9 @@ enum ComicFolderResolver {
     nonisolated static func isImage(_ url: URL) -> Bool {
         guard imageExts.contains(url.pathExtension.lowercased()) else { return false }
         var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+        // Keep unreadable entries (including broken links) so packing fails instead of silently dropping a page.
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+        return !isDirectory.boolValue
     }
 
     private nonisolated static func hasDirectImages(in folder: URL) -> Bool {

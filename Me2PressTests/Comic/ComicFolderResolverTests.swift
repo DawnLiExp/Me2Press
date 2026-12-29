@@ -11,6 +11,21 @@ import Testing
 
 @Suite("ComicFolderResolver")
 struct ComicFolderResolverTests {
+    @Test("Image intake and page sorting retain broken links but skip hidden files and directories")
+    func brokenLink() async throws {
+        try await TestFileSystem.withTemporaryDirectory { folder in
+            let link = folder.appendingPathComponent("2.JPG")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("missing"))
+            let resolved = await ComicFolderResolver.resolveDroppedFolders([folder])
+            #expect(resolved == [folder.resolvingSymlinksInPath().standardizedFileURL])
+            _ = try TestFileSystem.writeImage(named: "10.png", in: folder)
+            _ = try TestFileSystem.writeImage(named: ".hidden.jpg", in: folder)
+            _ = try TestFileSystem.createDirectory(named: "1.jpeg", in: folder)
+            let pages = try ComicEPUBBuilder.collectImageURLs(in: folder)
+            #expect(pages.map(\.lastPathComponent) == ["2.JPG", "10.png"])
+        }
+    }
+
     @Test("直接含图目录返回自身")
     func returnsFolderWhenItContainsDirectImages() async throws {
         try await TestFileSystem.withTemporaryDirectory { directoryURL in
