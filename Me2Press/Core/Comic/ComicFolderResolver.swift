@@ -10,13 +10,8 @@ import Foundation
 enum ComicFolderResolver {
     private nonisolated static let imageExts = Set(["jpg", "jpeg", "png"])
 
-    nonisolated static func resolveDroppedFolders(_ urls: [URL]) async -> [URL] {
-        await Task.detached(priority: .userInitiated) {
-            resolveDroppedFoldersSync(urls)
-        }.value
-    }
-
-    private nonisolated static func resolveDroppedFoldersSync(_ urls: [URL]) -> [URL] {
+    @concurrent
+    static func resolveDroppedFolders(_ urls: [URL]) async -> [URL] {
         var results = [URL]()
         var seen = Set<String>()
 
@@ -32,19 +27,27 @@ enum ComicFolderResolver {
         return results
     }
 
-    private nonisolated static func hasDirectImages(in folderURL: URL) -> Bool {
-        let fm = FileManager.default
-        guard let children = try? fm.contentsOfDirectory(
-            at: folderURL,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else { return false }
+    // Intake only needs the first match. Conversion uses the same filter for every page.
+    nonisolated static func imageFiles(in folder: URL) -> FileManager.DirectoryEnumerator? {
+        FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
+        )
+    }
 
-        return children.contains { child in
-            var isDir: ObjCBool = false
-            fm.fileExists(atPath: child.path, isDirectory: &isDir)
-            return !isDir.boolValue && imageExts.contains(child.pathExtension.lowercased())
+    nonisolated static func isImage(_ url: URL) -> Bool {
+        guard imageExts.contains(url.pathExtension.lowercased()) else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+    }
+
+    private nonisolated static func hasDirectImages(in folder: URL) -> Bool {
+        guard let files = imageFiles(in: folder) else { return false }
+        for case let url as URL in files {
+            if Task.isCancelled { return false }
+            if isImage(url) { return true }
         }
+        return false
     }
 
     /// Returns [] for empty folders or images buried 3+ levels deep.

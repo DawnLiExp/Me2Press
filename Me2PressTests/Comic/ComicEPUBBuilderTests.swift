@@ -12,7 +12,7 @@ struct ComicEPUBBuilderTests {
             let pages = try (1...3).map { try TestFileSystem.writeImage(named: "00\($0).jpg", width: 32 + $0, in: directory) }
             let maxPageSize = pages.map { ComicVolumeSplitter.estimateTotalSize(imageURLs: [$0]) }.max() ?? 0
             let threshold = ComicVolumeSplitter.estimateTotalSize(imageURLs: [cover]) + maxPageSize
-            let volumes = ComicVolumeSplitter.split(imageURLs: pages, threshold: threshold, coverImageURL: cover)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: pages, threshold: threshold, coverImageURL: cover)
             #expect(volumes.count == 3)
             for (index, images) in volumes.enumerated() {
                 let output = directory.appendingPathComponent("volume\(index)")

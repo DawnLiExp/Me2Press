@@ -19,7 +19,7 @@ struct ComicVolumeSplitterTests {
             let b = try TestFileSystem.writeDataFile(named: "002.jpg", size: 40, in: directory)
             let c = try TestFileSystem.writeDataFile(named: "003.jpg", size: 1, in: directory)
             let images = (coverIsInSource ? [cover] : []) + [a, b, c]
-            let volumes = ComicVolumeSplitter.split(imageURLs: images, threshold: 100, coverImageURL: cover)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: images, threshold: 100, coverImageURL: cover)
             #expect(volumes == [[cover, a, b], [cover, c]])
             #expect(volumes.allSatisfy { ComicVolumeSplitter.estimateTotalSize(imageURLs: $0) <= 100 })
         }
@@ -32,13 +32,13 @@ struct ComicVolumeSplitterTests {
             let page = try TestFileSystem.writeDataFile(named: "page.jpg", size: 30, in: directory)
             let link = directory.appendingPathComponent("linked.jpg")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: cover)
-            #expect(ComicVolumeSplitter.split(imageURLs: [cover, page], threshold: 100, coverImageURL: link) == [[link, page]])
+            #expect(try ComicVolumeSplitter.split(imageURLs: [cover, page], threshold: 100, coverImageURL: link) == [[link, page]])
         }
     }
 
     @Test("空输入返回空数组")
-    func returnsEmptyVolumesForEmptyInput() {
-        #expect(ComicVolumeSplitter.split(imageURLs: []).isEmpty)
+    func returnsEmptyVolumesForEmptyInput() throws {
+        #expect(try ComicVolumeSplitter.split(imageURLs: []).isEmpty)
     }
 
     @Test("总大小低于阈值时不分卷")
@@ -50,7 +50,7 @@ struct ComicVolumeSplitterTests {
                 TestFileSystem.writeDataFile(named: "003.jpg", size: 40, in: directoryURL),
             ]
 
-            let volumes = ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
 
             #expect(volumes.count == 1)
             #expect(volumes[0] == urls)
@@ -66,7 +66,7 @@ struct ComicVolumeSplitterTests {
                 TestFileSystem.writeDataFile(named: "003.jpg", size: 30, in: directoryURL),
             ]
 
-            let volumes = ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
 
             #expect(volumes.count == 2)
             #expect(volumes[0] == Array(urls.prefix(2)))
@@ -83,7 +83,7 @@ struct ComicVolumeSplitterTests {
                 TestFileSystem.writeDataFile(named: "003.jpg", size: 30, in: directoryURL),
             ]
 
-            let volumes = ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: urls, threshold: 100)
 
             #expect(volumes.count == 3)
             #expect(volumes[0] == [urls[0]])

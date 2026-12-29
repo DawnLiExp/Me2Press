@@ -49,9 +49,9 @@ actor ConversionCoordinator {
 
                     if Task.isCancelled { break }
 
-                    group.addTask {
+                    guard group.addTaskUnlessCancelled(operation: {
                         await Self.run(job: job, index: index, jobEventSink: jobEventSink, eventSink: eventSink)
-                    }
+                    }) else { break }
                     inFlight += 1
                 }
 
@@ -89,6 +89,7 @@ actor ConversionCoordinator {
             await jobEventSink?(job.sourceURL, event)
         }
         let name = job.displayName
+        guard !Task.isCancelled else { return ItemResult(name: name, isCancelled: true) }
         await eventSink(.itemStarted(index: index + 1, name: name))
         await eventSink(.log(level: .info, message: String(localized: "log.start \(name)")))
 

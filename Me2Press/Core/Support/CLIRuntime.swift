@@ -46,12 +46,14 @@ nonisolated enum CLIOutput {
         return defaults
     }
 
+    // The task cannot begin on MainActor until both signal sources are installed.
+    @MainActor
     static func run(_ operation: @escaping @Sendable () async -> Int32) async -> Never {
         let task = Task { await operation() }
         let sources = [SIGINT, SIGTERM].map { number in
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-            source.setEventHandler { task.cancel() }
+            source.setEventHandler { @Sendable in task.cancel() }
             source.resume()
             return source
         }

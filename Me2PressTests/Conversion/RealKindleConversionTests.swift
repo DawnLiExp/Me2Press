@@ -124,7 +124,7 @@ struct RealKindleConversionTests {
             let cover = try TestFileSystem.writeImage(named: "cover.jpg", width: 1236, height: 1648, in: directory)
             let pages = try (1...2).map { try TestFileSystem.writeImage(named: "00\($0).png", width: 1236, height: 1648, in: directory) }
             let threshold = ComicVolumeSplitter.estimateTotalSize(imageURLs: [cover, pages[0]])
-            let volumes = ComicVolumeSplitter.split(imageURLs: pages, threshold: threshold, coverImageURL: cover)
+            let volumes = try ComicVolumeSplitter.split(imageURLs: pages, threshold: threshold, coverImageURL: cover)
             #expect(volumes.count == 2)
             for (index, images) in volumes.enumerated() {
                 let root = directory.appendingPathComponent("volume\(index)")

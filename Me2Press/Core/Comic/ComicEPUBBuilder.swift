@@ -2,8 +2,8 @@
 //  ComicEPUBBuilder.swift
 //  Me2Press
 //
-//  Entry points: buildAsync(folderURL:) collects images from disk;
-//  buildAsync(images:title:) accepts a pre-split list for multi-volume packing.
+//  Entry points: build(folderURL:) collects images from disk;
+//  build(images:title:) accepts a pre-split list for multi-volume packing.
 //
 
 import CoreGraphics
@@ -23,38 +23,33 @@ enum ComicEPUBBuilder {
 
     // MARK: - Image collection
 
-    nonisolated static func collectImageURLs(
-        in folderURL: URL,
-        fileManager: FileManager
-    ) -> [URL] {
-        let imageExts = Set(["jpg", "jpeg", "png"])
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: folderURL,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
-
-        return contents
-            .filter { url in
-                var isDir: ObjCBool = false
-                fileManager.fileExists(atPath: url.path, isDirectory: &isDir)
-                return !isDir.boolValue
-                    && imageExts.contains(url.pathExtension.lowercased())
-            }
-            .sorted {
-                $0.lastPathComponent
-                    .localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-            }
+    nonisolated static func collectImageURLs(in folder: URL) throws -> [URL] {
+        try Task.checkCancellation()
+        guard let files = ComicFolderResolver.imageFiles(in: folder) else { return [] }
+        var images: [URL] = []
+        for case let url as URL in files {
+            try Task.checkCancellation()
+            if ComicFolderResolver.isImage(url) { images.append(url) }
+        }
+        try images.sort {
+            try Task.checkCancellation()
+            return $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+        return images
     }
 
     // MARK: - Async entry points
 
-    static func buildAsync(folderURL: URL, uuid: String, author: String, tempDir: URL,
-                           readingDirection: ComicReadingDirection = .rightToLeft) async throws {
-        try await build(folderURL: folderURL, uuid: uuid, author: author, tempDir: tempDir, readingDirection: readingDirection)
+    @concurrent
+    static func build(folderURL: URL, uuid: String, author: String, tempDir: URL,
+                      readingDirection: ComicReadingDirection = .rightToLeft) async throws {
+        let images = try collectImageURLs(in: folderURL)
+        try await build(images: images, title: folderURL.lastPathComponent, uuid: uuid,
+                        author: author, tempDir: tempDir, readingDirection: readingDirection)
     }
 
-    static func buildAsync(
+    @concurrent
+    static func build(
         images: [URL],
         title: String,
         uuid: String,
@@ -62,55 +57,10 @@ enum ComicEPUBBuilder {
         tempDir: URL,
         readingDirection: ComicReadingDirection = .rightToLeft
     ) async throws {
-        try await build(images: images, title: title, uuid: uuid, author: author, tempDir: tempDir, readingDirection: readingDirection)
-    }
-
-    // MARK: - Synchronous wrappers
-
-    nonisolated static func build(folderURL: URL, uuid: String, author: String, tempDir: URL,
-                                  readingDirection: ComicReadingDirection = .rightToLeft) async throws {
-        let fm = FileManager.default
-        let images = collectImageURLs(in: folderURL, fileManager: fm)
-        guard !images.isEmpty else {
-            throw Me2PressError.noImagesFound(folderName: folderURL.lastPathComponent)
-        }
-        try await buildFromImages(images,
-                                  title: folderURL.lastPathComponent,
-                                  uuid: uuid,
-                                  author: author,
-                                  tempDir: tempDir,
-                                  readingDirection: readingDirection)
-    }
-
-    nonisolated static func build(
-        images: [URL],
-        title: String,
-        uuid: String,
-        author: String,
-        tempDir: URL,
-        readingDirection: ComicReadingDirection = .rightToLeft
-    ) async throws {
+        try Task.checkCancellation()
         guard !images.isEmpty else {
             throw Me2PressError.noImagesFound(folderName: title)
         }
-        try await buildFromImages(images, title: title, uuid: uuid, author: author, tempDir: tempDir, readingDirection: readingDirection)
-    }
-
-    // MARK: - Private core
-
-    /// Builds the full EPUB directory structure from an ordered image list.
-    ///
-    /// Image copy + dimension read runs in a bounded TaskGroup (2× active processors, max 16)
-    /// to parallelise I/O without saturating the disk. Results are re-sorted by original index
-    /// before XHTML generation so spine order matches the source file sort.
-    private nonisolated static func buildFromImages(
-        _ images: [URL],
-        title: String,
-        uuid: String,
-        author: String,
-        tempDir: URL,
-        readingDirection: ComicReadingDirection
-    ) async throws {
         let fm = FileManager.default
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
@@ -161,6 +111,7 @@ enum ComicEPUBBuilder {
                     inFlight -= 1
                 }
 
+                try Task.checkCancellation()
                 group.addTask {
                     try Task.checkCancellation()
 

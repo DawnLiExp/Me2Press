@@ -8,10 +8,12 @@
 import Foundation
 
 enum TextConversionWorker {
-    nonisolated static func run(
+    @concurrent
+    static func run(
         job: TextConversionJob,
         eventSink: @escaping ConversionEventSink
     ) async throws {
+        try Task.checkCancellation()
         let name = job.sourceURL.deletingPathExtension().lastPathComponent
         let fileURL = job.sourceURL
         let isAZW3 = (job.outputFormat == .azw3)

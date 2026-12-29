@@ -10,9 +10,6 @@
 import Foundation
 
 enum DualMetaFix {
-    // All constants and helpers are nonisolated so fix() can call them
-    // from a Task.detached closure without crossing actor boundaries.
-
     // Byte offsets into the PDB file header and Mobi record 0, per the Palm/Mobi binary spec.
     // All multi-byte values in this format are big-endian.
     private nonisolated static let numberOfPdbRecordsOffset = 76 // PDB header: 16-bit record count
@@ -22,18 +19,10 @@ enum DualMetaFix {
     private nonisolated static let mobiVersionOffset = 36 // Mobi header: format version (8 = KF8-only; anything else = KF6+KF8 combo)
     private nonisolated static let titleOffsetOffset = 84 // Mobi header: byte offset of the embedded full-title string within rec0
 
-    // MARK: - Async entry point (call from MainActor / ViewModel)
-
-    static func fixAsync(mobiPath: URL, uuid: String) async throws(Me2PressError) {
-        do {
-            try await Task.detached(priority: .userInitiated) {
-                try fix(mobiPath: mobiPath, uuid: uuid)
-            }.value
-        } catch let e as Me2PressError {
-            throw e
-        } catch {
-            throw Me2PressError.mobiInvalidFormat(reason: error.localizedDescription)
-        }
+    @concurrent
+    static func fixAsync(mobiPath: URL, uuid: String) async throws {
+        try Task.checkCancellation()
+        try fix(mobiPath: mobiPath, uuid: uuid)
     }
 
     // MARK: - Synchronous core (nonisolated; blocking file I/O)

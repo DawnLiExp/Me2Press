@@ -8,10 +8,12 @@
 import Foundation
 
 enum EPUBConversionWorker {
-    nonisolated static func run(
+    @concurrent
+    static func run(
         job: EPUBConversionJob,
         eventSink: @escaping ConversionEventSink
     ) async throws {
+        try Task.checkCancellation()
         let runner = KindleGenRunner(kindlegenPath: job.kindlegenURL)
         let name = job.sourceURL.deletingPathExtension().lastPathComponent
         let epubURL = job.sourceURL

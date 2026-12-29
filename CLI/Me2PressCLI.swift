@@ -85,6 +85,7 @@ struct Me2PressCLI {
         await CLIOutput.run { await execute() }
     }
 
+    @concurrent
     private static func execute() async -> Int32 {
         do {
             switch CommandLine.arguments.dropFirst().first {

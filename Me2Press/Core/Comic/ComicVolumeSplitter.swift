@@ -33,20 +33,19 @@ enum ComicVolumeSplitter {
         imageURLs: [URL],
         threshold: Int = defaultThreshold,
         coverImageURL: URL? = nil
-    ) -> [[URL]] {
+    ) throws -> [[URL]] {
         guard !imageURLs.isEmpty else { return [] }
 
         let cover = coverImageURL.map { [$0] } ?? []
         let coverSize = coverImageURL.map(fileSize(of:)) ?? 0
         let coverIdentity = coverImageURL?.resolvingSymlinksInPath().standardizedFileURL
-        let bodyImages = imageURLs.filter {
-            coverIdentity == nil || $0.resolvingSymlinksInPath().standardizedFileURL != coverIdentity
-        }
         var volumes: [[URL]] = []
         var currentVolume = cover
         var currentSize = coverSize
 
-        for url in bodyImages {
+        for url in imageURLs {
+            try Task.checkCancellation()
+            if let coverIdentity, url.resolvingSymlinksInPath().standardizedFileURL == coverIdentity { continue }
             let fileSize = fileSize(of: url)
             // Flush the current volume before starting a new one when adding this image
             // would breach the threshold. A lone oversized image always forms its own volume.

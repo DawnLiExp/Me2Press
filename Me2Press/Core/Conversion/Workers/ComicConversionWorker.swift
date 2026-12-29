@@ -8,10 +8,12 @@
 import Foundation
 
 enum ComicConversionWorker {
-    nonisolated static func run(
+    @concurrent
+    static func run(
         job: ComicConversionJob,
         eventSink: @escaping ConversionEventSink
     ) async throws {
+        try Task.checkCancellation()
         let runner = KindleGenRunner(kindlegenPath: job.kindlegenURL)
         let folderURL = job.sourceFolderURL
         let baseName = folderURL.lastPathComponent
@@ -24,15 +26,12 @@ enum ComicConversionWorker {
             eventSink: eventSink
         )
 
-        let allImages = ComicEPUBBuilder.collectImageURLs(
-            in: folderURL,
-            fileManager: FileManager.default
-        )
+        let allImages = try ComicEPUBBuilder.collectImageURLs(in: folderURL)
         guard !allImages.isEmpty else {
             throw Me2PressError.noImagesFound(folderName: baseName)
         }
 
-        let volumes = ComicVolumeSplitter.split(imageURLs: allImages, coverImageURL: job.coverImageURL)
+        let volumes = try ComicVolumeSplitter.split(imageURLs: allImages, coverImageURL: job.coverImageURL)
         let totalVolumes = volumes.count
 
         if totalVolumes > 1 {
@@ -90,7 +89,7 @@ enum ComicConversionWorker {
             do {
                 await emitVolumeProgress(0.0, step: String(localized: "progress.building_epub"))
                 let t1 = CFAbsoluteTimeGetCurrent()
-                try await ComicEPUBBuilder.buildAsync(
+                try await ComicEPUBBuilder.build(
                     images: volumeImages,
                     title: volName,
                     uuid: workspace.uuid,
