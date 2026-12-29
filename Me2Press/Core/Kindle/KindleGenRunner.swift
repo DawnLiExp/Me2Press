@@ -59,8 +59,11 @@ actor KindleGenRunner {
                     output: outputStr + "\n" + String(localized: "error.kindlegen_no_output")
                 )
             }
-            var warnings = outputStr.components(separatedBy: .newlines).filter {
-                $0.range(of: #"\bW\d{5}\b"#, options: .regularExpression) != nil
+            var warnings: [String] = []
+            outputStr.enumerateLines { line, _ in
+                if line.contains("W"), line.range(of: #"\bW\d{5}\b"#, options: .regularExpression) != nil {
+                    warnings.append(line)
+                }
             }
             if exitCode == 1, warnings.isEmpty {
                 warnings = [outputStr.isEmpty ? String(localized: "warning.kindlegen") : outputStr]
