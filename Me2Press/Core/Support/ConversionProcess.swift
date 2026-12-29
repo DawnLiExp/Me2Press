@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 
 extension Process {
@@ -38,14 +39,17 @@ extension Process {
     }
 
     private nonisolated static func readOutput(_ handle: FileHandle) async -> String {
-        var output = ""
-        do {
-            for try await line in handle.bytes.lines {
-                output += line + "\n"
+        // FileHandle.AsyncBytes can serialize reads across unrelated pipes. A
+        // silent child must not block another job's diagnostics or completion.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let data = (try? handle.readToEnd()) ?? Data()
+                var output = ""
+                String(decoding: data, as: UTF8.self).enumerateLines { line, _ in
+                    output += line + "\n"
+                }
+                continuation.resume(returning: output)
             }
-        } catch {
-            // A terminated child may close the pipe during a read.
         }
-        return output
     }
 }

@@ -71,6 +71,33 @@ struct KindleGenRunnerTests {
         }
     }
 
+    @Test("A silent child does not hold back another conversion's pipe")
+    func independentPipes() async throws {
+        try await TestFileSystem.withTemporaryDirectory { directory in
+            let slow = try TestFileSystem.writeText("EPUB", named: "slow.epub", in: directory)
+            let fast = try TestFileSystem.writeText("EPUB", named: "fast.epub", in: directory)
+            let tool = try TestFileSystem.writeExecutableScript("""
+            case "$4" in
+                */slow.epub) : > "$4.started"; exec /bin/sleep 5 ;;
+            esac
+            printf 'MOBI' > "${4%.epub}.mobi"
+            printf 'Warning:W14019: fast\n' >&2
+            exit 1
+            """, in: directory)
+            let task = Task { try await KindleGenRunner(kindlegenPath: tool).convert(epubPath: slow) }
+            defer { task.cancel() }
+            let deadline = ContinuousClock.now + .seconds(3)
+            while !FileManager.default.fileExists(atPath: slow.path + ".started"), ContinuousClock.now < deadline {
+                await Task.yield()
+            }
+            try #require(FileManager.default.fileExists(atPath: slow.path + ".started"))
+            let result = try await KindleGenRunner(kindlegenPath: tool).convert(epubPath: fast)
+            #expect(result.warnings == ["Warning:W14019: fast"])
+            task.cancel()
+            await #expect(throws: CancellationError.self) { _ = try await task.value }
+        }
+    }
+
     @Test("Cancellation terminates the running tool and remains cancellation")
     func cancellation() async throws {
         try await TestFileSystem.withTemporaryDirectory { directory in
