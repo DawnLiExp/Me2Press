@@ -30,9 +30,6 @@
 		FEA6BC5AF4C4209DDB42814D /* me2press-cli */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"App",
-				"Features",
-				"Settings",
 				"Me2PressApp.swift",
 				"Assets.xcassets",
 				"Localization",
@@ -546,6 +543,11 @@
 				CODE_SIGN_STYLE = "Automatic";
 				ENABLE_APP_SANDBOX = "NO";
 				GENERATE_INFOPLIST_FILE = "NO";
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SRCROOT)/Me2Press/App/*.swift",
+					"$(SRCROOT)/Me2Press/Features/*/*.swift",
+					"$(SRCROOT)/Me2Press/Settings/*.swift",
+				);
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = "MainActor";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -562,6 +564,11 @@
 				CODE_SIGN_STYLE = "Automatic";
 				ENABLE_APP_SANDBOX = "NO";
 				GENERATE_INFOPLIST_FILE = "NO";
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SRCROOT)/Me2Press/App/*.swift",
+					"$(SRCROOT)/Me2Press/Features/*/*.swift",
+					"$(SRCROOT)/Me2Press/Settings/*.swift",
+				);
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = "MainActor";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
