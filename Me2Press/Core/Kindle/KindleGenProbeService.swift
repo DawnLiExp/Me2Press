@@ -63,31 +63,26 @@ actor KindleGenProbeService {
         process.executableURL = executableURL
         process.arguments = ["-locale", "en"]
 
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-
-        let outputTask = Task { [fileHandle = pipe.fileHandleForReading] in
-            await Self.collectOutput(from: fileHandle)
+        let timeoutTask = Task {
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, process.isRunning else { return false }
+            process.terminate()
+            return true
         }
+        defer { timeoutTask.cancel() }
 
         let output: String
         do {
-            _ = try await runProcess(process, timeout: timeout)
-            try? pipe.fileHandleForWriting.close()
-            output = await outputTask.value
-        } catch ProbeError.timedOut {
-            try? pipe.fileHandleForWriting.close()
-            _ = await outputTask.value
-            return KindleGenProbeResult(version: "", failure: .timedOut)
+            output = try await process.runCapturingOutput()
         } catch is CancellationError {
-            try? pipe.fileHandleForWriting.close()
-            _ = await outputTask.value
             return KindleGenProbeResult(version: "", failure: .cancelled)
         } catch {
-            try? pipe.fileHandleForWriting.close()
-            _ = await outputTask.value
             return KindleGenProbeResult(version: "", failure: .launchFailed(error.localizedDescription))
+        }
+
+        timeoutTask.cancel()
+        if await timeoutTask.value {
+            return KindleGenProbeResult(version: "", failure: .timedOut)
         }
 
         let version = output
@@ -99,78 +94,5 @@ actor KindleGenProbeService {
         }
 
         return KindleGenProbeResult(version: version, failure: nil)
-    }
-
-    // MARK: - Private
-
-    /// Runs a probe process with a hard timeout and cooperative cancellation.
-    private func runProcess(_ process: Process, timeout: Duration) async throws -> Int32 {
-        let timeoutState = ProbeTimeoutState()
-        let timeoutTask = Task {
-            try? await Task.sleep(for: timeout)
-            guard !Task.isCancelled, process.isRunning else { return }
-            await timeoutState.markTimedOut()
-            process.terminate()
-        }
-
-        defer {
-            timeoutTask.cancel()
-            process.terminationHandler = nil
-        }
-
-        let exitCode = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int32, Error>) in
-                process.terminationHandler = { terminatedProcess in
-                    continuation.resume(returning: terminatedProcess.terminationStatus)
-                }
-                do {
-                    try process.run()
-                } catch {
-                    process.terminationHandler = nil
-                    continuation.resume(throwing: error)
-                }
-            }
-        } onCancel: {
-            timeoutTask.cancel()
-            if process.isRunning {
-                process.terminate()
-            }
-        }
-
-        if await timeoutState.didTimeOut {
-            throw ProbeError.timedOut
-        }
-
-        try Task.checkCancellation()
-        return exitCode
-    }
-
-    /// Reads probe output to completion. Read errors are expected during forced termination.
-    private nonisolated static func collectOutput(from fileHandle: FileHandle) async -> String {
-        var output = ""
-
-        do {
-            for try await line in fileHandle.bytes.lines {
-                if !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    output += line + "\n"
-                }
-            }
-        } catch {
-            // pipe closed (process ended or was terminated) — ignore read errors
-        }
-
-        return output
-    }
-}
-
-private enum ProbeError: Error {
-    case timedOut
-}
-
-private actor ProbeTimeoutState {
-    private(set) var didTimeOut = false
-
-    func markTimedOut() {
-        didTimeOut = true
     }
 }

@@ -92,6 +92,7 @@ enum EPUBKindleNormalizer {
 
         var changedCount = 0
         for case let fileURL as URL in enumerator {
+            try Task.checkCancellation()
             let resourceValues = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard resourceValues.isRegularFile == true, isHTMLFile(fileURL) else {
                 continue
@@ -123,33 +124,10 @@ enum EPUBKindleNormalizer {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
         process.arguments = ["-q", epubURL.path, "-d", outputURL.path]
-        try await runProcess(process)
+        try await process.runCancellable()
 
         guard process.terminationStatus == 0 else {
             throw Me2PressError.zipFailed(exitCode: process.terminationStatus)
         }
-    }
-
-    private nonisolated static func runProcess(_ process: Process) async throws {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                process.terminationHandler = { _ in
-                    continuation.resume()
-                }
-                do {
-                    try process.run()
-                } catch {
-                    process.terminationHandler = nil
-                    continuation.resume(throwing: error)
-                }
-            }
-        } onCancel: {
-            if process.isRunning {
-                process.terminate()
-            }
-        }
-
-        process.terminationHandler = nil
-        try Task.checkCancellation()
     }
 }

@@ -36,25 +36,8 @@ actor KindleGenRunner {
         process.executableURL = kindlegenPath
         process.arguments = ["-dont_append_source", "-locale", "zh", epubPath.path]
 
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-
-        let outputTask = Task { [fileHandle = pipe.fileHandleForReading] in
-            await Self.collectOutput(from: fileHandle)
-        }
-
-        let exitCode: Int32
-        do {
-            exitCode = try await runProcess(process)
-        } catch {
-            try? pipe.fileHandleForWriting.close()
-            _ = await outputTask.value
-            throw error
-        }
-
-        try? pipe.fileHandleForWriting.close()
-        let outputStr = await outputTask.value
+        let outputStr = try await process.runCapturingOutput()
+        let exitCode = process.terminationStatus
 
         // Propagate cancellation immediately; do not act on kindlegen output after termination.
         try Task.checkCancellation()
@@ -84,47 +67,5 @@ actor KindleGenRunner {
         }
 
         throw Me2PressError.kindlegenFailed(exitCode: exitCode, output: outputStr)
-    }
-
-    // MARK: - Private
-
-    /// Runs kindlegen without blocking a cooperative executor thread.
-    /// Cancellation sends SIGTERM and still waits for termination before returning.
-    private func runProcess(_ process: Process) async throws -> Int32 {
-        let exitCode = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int32, Error>) in
-                process.terminationHandler = { terminatedProcess in
-                    continuation.resume(returning: terminatedProcess.terminationStatus)
-                }
-                do {
-                    try process.run()
-                } catch {
-                    process.terminationHandler = nil
-                    continuation.resume(throwing: error)
-                }
-            }
-        } onCancel: {
-            if process.isRunning {
-                process.terminate()
-            }
-        }
-
-        process.terminationHandler = nil
-        return exitCode
-    }
-
-    /// Reads kindlegen output to completion. Read errors are expected during forced termination.
-    private nonisolated static func collectOutput(from fileHandle: FileHandle) async -> String {
-        var output = ""
-
-        do {
-            for try await line in fileHandle.bytes.lines {
-                output += line + "\n"
-            }
-        } catch {
-            // pipe closed (process ended or was terminated) — ignore read errors
-        }
-
-        return output
     }
 }

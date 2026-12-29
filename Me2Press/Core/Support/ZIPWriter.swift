@@ -9,6 +9,7 @@
 import Foundation
 
 enum ZIPWriter {
+    @concurrent
     static func pack(directoryURL: URL, to outputURL: URL) async throws {
         try Task.checkCancellation()
 
@@ -68,6 +69,9 @@ enum ZIPWriter {
             mimeProcess.currentDirectoryURL = resolvedDirectoryURL
             mimeProcess.arguments = ["-X", "-q", "-0", outputURL.path, "mimetype"]
             try await runProcess(mimeProcess)
+            guard mimeProcess.terminationStatus == 0 else {
+                throw Me2PressError.zipFailed(exitCode: mimeProcess.terminationStatus)
+            }
 
             try Task.checkCancellation()
 
@@ -97,25 +101,10 @@ enum ZIPWriter {
     // MARK: - Private
 
     /// Runs a process to completion, sending SIGTERM on Task cancellation.
-    private static func runProcess(_ process: Process) async throws {
+    private nonisolated static func runProcess(_ process: Process) async throws {
         // Archive tools can print banners even on success. Keep stdout available for CLI JSONL.
         process.standardOutput = FileHandle.standardError
         process.standardError = FileHandle.standardError
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { cont in
-                process.terminationHandler = { _ in cont.resume(returning: ()) }
-                do {
-                    try process.run()
-                } catch {
-                    process.terminationHandler = nil
-                    cont.resume(throwing: error)
-                }
-            }
-        } onCancel: {
-            process.terminate()
-        }
-        // IMPORTANT: terminate() triggers terminationHandler before CancellationError propagates;
-        // checking here ensures the caller sees cancellation rather than a successful exit code.
-        try Task.checkCancellation()
+        try await process.runCancellable()
     }
 }

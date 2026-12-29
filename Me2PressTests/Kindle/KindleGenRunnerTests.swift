@@ -76,6 +76,7 @@ struct KindleGenRunnerTests {
         try await TestFileSystem.withTemporaryDirectory { directory in
             let epub = try TestFileSystem.writeText("EPUB", named: "book.epub", in: directory)
             let script = try TestFileSystem.writeExecutableScript("""
+            echo $$ > "$4.pid"
             : > "$4.started"
             while :; do :; done
             """, in: directory)
@@ -85,7 +86,10 @@ struct KindleGenRunnerTests {
                 await Task.yield()
             }
             task.cancel()
+            let pidText = try String(contentsOfFile: epub.path + ".pid", encoding: .utf8)
+            let pid = try #require(pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
             await #expect(throws: CancellationError.self) { _ = try await task.value }
+            #expect(kill(pid, 0) == -1 && errno == ESRCH)
         }
     }
 }
