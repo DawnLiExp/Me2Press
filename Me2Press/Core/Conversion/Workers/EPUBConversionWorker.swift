@@ -17,7 +17,6 @@ enum EPUBConversionWorker {
         let runner = KindleGenRunner(kindlegenPath: job.kindlegenURL)
         let name = job.sourceURL.deletingPathExtension().lastPathComponent
         let epubURL = job.sourceURL
-        let uuid = UUID().uuidString
         let outputFolder = epubURL.deletingLastPathComponent()
         let workspace = try TemporaryWorkspace.create(nextTo: outputFolder)
         defer { workspace.cleanup() }
@@ -50,17 +49,15 @@ enum EPUBConversionWorker {
             eventSink: eventSink
         )
 
-        let azw3Path = outputFolder.appendingPathComponent("\(name).azw3")
-        try ConversionWorkerSupport.moveReplacingExisting(from: mobiPath, to: azw3Path)
-
-        try Task.checkCancellation()
         await ConversionWorkerSupport.emitProgress(
             local: 0.95,
             step: String(localized: "progress.fixing_meta"),
             eventSink: eventSink
         )
         t = CFAbsoluteTimeGetCurrent()
-        try await DualMetaFix.fixAsync(mobiPath: azw3Path, uuid: uuid)
+        try await DualMetaFix.fixAsync(mobiPath: mobiPath, uuid: workspace.uuid)
+        let azw3Path = outputFolder.appendingPathComponent("\(name).azw3")
+        try ConversionWorkerSupport.commitOutput(from: mobiPath, to: azw3Path)
         await ConversionWorkerSupport.emitProgress(
             local: 1.0,
             step: String(localized: "progress.fixing_meta"),

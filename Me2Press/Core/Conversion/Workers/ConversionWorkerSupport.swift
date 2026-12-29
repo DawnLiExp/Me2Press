@@ -5,6 +5,7 @@
 //  Shared helpers for background conversion workers.
 //
 
+import Darwin
 import Foundation
 
 enum ConversionWorkerSupport {
@@ -79,8 +80,13 @@ enum ConversionWorkerSupport {
         String(localized: "log.total_time \(elapsedString(since: start))")
     }
 
-    nonisolated static func moveReplacingExisting(from sourceURL: URL, to destinationURL: URL) throws {
-        try? FileManager.default.removeItem(at: destinationURL)
-        try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
+    /// Workspaces live beside the destination. Same-volume rename replaces a file
+    /// atomically and leaves the original intact if the commit fails.
+    nonisolated static func commitOutput(from source: URL, to destination: URL) throws {
+        try Task.checkCancellation()
+        guard rename(source.path, destination.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno),
+                          userInfo: [NSFilePathErrorKey: destination.path])
+        }
     }
 }

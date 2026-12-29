@@ -141,17 +141,15 @@ enum TextConversionWorker {
                 eventSink: eventSink
             )
 
-            let azw3Path = outputFolder.appendingPathComponent("\(name).azw3")
-            try ConversionWorkerSupport.moveReplacingExisting(from: mobiPath, to: azw3Path)
-            try? FileManager.default.removeItem(at: tempEpubURL)
-
             await ConversionWorkerSupport.emitProgress(
                 local: 0.95,
                 step: String(localized: "progress.fixing_meta"),
                 eventSink: eventSink
             )
             t = CFAbsoluteTimeGetCurrent()
-            try await DualMetaFix.fixAsync(mobiPath: azw3Path, uuid: workspace.uuid)
+            try await DualMetaFix.fixAsync(mobiPath: mobiPath, uuid: workspace.uuid)
+            let azw3Path = outputFolder.appendingPathComponent("\(name).azw3")
+            try ConversionWorkerSupport.commitOutput(from: mobiPath, to: azw3Path)
             await ConversionWorkerSupport.emitProgress(
                 local: 1.0,
                 step: String(localized: "progress.fixing_meta"),
@@ -166,7 +164,7 @@ enum TextConversionWorker {
             await eventSink(.outputCreated(azw3Path))
         } else {
             let targetEpubURL = outputFolder.appendingPathComponent("\(name).epub")
-            try ConversionWorkerSupport.moveReplacingExisting(from: tempEpubURL, to: targetEpubURL)
+            try ConversionWorkerSupport.commitOutput(from: tempEpubURL, to: targetEpubURL)
             await eventSink(.outputCreated(targetEpubURL))
         }
     }

@@ -7,6 +7,8 @@ struct EmbeddedComicCLITests {
     func cancel(signal: String) async throws {
         try await TestFileSystem.withTemporaryDirectory { directory in
             let tool = try TestFileSystem.writeExecutableScript("""
+            test "$TMPDIR" = "${4%/*}/"
+            mkdir "$TMPDIR/mobi-test"
             echo $$ > "$0.pid"
             kill -\(signal) "$PPID"
             exec /bin/sleep 5

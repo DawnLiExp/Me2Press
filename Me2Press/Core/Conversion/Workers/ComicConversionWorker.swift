@@ -143,6 +143,8 @@ enum ComicConversionWorker {
                 await emitVolumeProgress(0.95, step: String(localized: "progress.fixing_meta"))
                 let t4 = CFAbsoluteTimeGetCurrent()
                 try await DualMetaFix.fixAsync(mobiPath: mobiPath, uuid: workspace.uuid)
+                let outputURL = outputFolder.appendingPathComponent("\(volName).mobi")
+                try ConversionWorkerSupport.commitOutput(from: mobiPath, to: outputURL)
                 await emitVolumeProgress(1.0, step: String(localized: "progress.fixing_meta"))
                 await ConversionWorkerSupport.emitStepLog(
                     name: volName,
@@ -151,8 +153,6 @@ enum ComicConversionWorker {
                     eventSink: eventSink
                 )
 
-                let outputURL = outputFolder.appendingPathComponent("\(volName).mobi")
-                try ConversionWorkerSupport.moveReplacingExisting(from: mobiPath, to: outputURL)
                 await eventSink(.outputCreated(outputURL))
                 await ConversionWorkerSupport.emitLog(
                     .info,

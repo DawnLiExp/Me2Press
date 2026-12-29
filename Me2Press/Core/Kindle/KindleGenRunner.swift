@@ -29,10 +29,17 @@ actor KindleGenRunner {
         }
 
         let targetMobiPath = epubPath.deletingPathExtension().appendingPathExtension("mobi")
-        // Remove existing to avoid kindlegen prompt
-        try? FileManager.default.removeItem(at: targetMobiPath)
+        // Each conversion owns a fresh workspace. Never remove a sibling of a user EPUB.
+        guard !FileManager.default.fileExists(atPath: targetMobiPath.path) else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: targetMobiPath.path])
+        }
 
         let process = Process()
+        // KindleGen leaves extracted mobi-* folders behind when terminated.
+        // Keep them inside this job's workspace so its cleanup owns them too.
+        var environment = ProcessInfo.processInfo.environment
+        environment["TMPDIR"] = epubPath.deletingLastPathComponent().path + "/"
+        process.environment = environment
         process.executableURL = kindlegenPath
         process.arguments = ["-dont_append_source", "-locale", "zh", epubPath.path]
 

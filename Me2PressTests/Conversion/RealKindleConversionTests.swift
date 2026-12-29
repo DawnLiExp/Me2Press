@@ -48,7 +48,9 @@ struct RealKindleConversionTests {
                                             authorName: "测试作者", kindlegenURL: nil)
             try await TextConversionWorker.run(job: epubJob) { _ in }
             let epub = source.deletingPathExtension().appendingPathExtension("epub")
+            let sibling = try TestFileSystem.writeText("original", named: "小说.mobi", in: directory)
             try await EPUBConversionWorker.run(job: EPUBConversionJob(sourceURL: epub, kindlegenURL: realKindlegenURL)) { _ in }
+            #expect(try String(contentsOf: sibling, encoding: .utf8) == "original")
             try verifyMOBI(source.deletingPathExtension().appendingPathExtension("azw3"))
             #expect(FileManager.default.fileExists(atPath: epub.path))
         }

@@ -25,12 +25,14 @@ enum EPUBKindleNormalizer {
         try Task.checkCancellation()
 
         let changedCount = try normalizeHTMLFiles(in: unpackedURL)
-        guard changedCount > 0 else {
-            return epubURL
-        }
-
+        try Task.checkCancellation()
         let normalizedURL = workspace.epubURL(named: epubURL.deletingPathExtension().lastPathComponent)
-        try await ZIPWriter.pack(directoryURL: unpackedURL, to: normalizedURL)
+        if changedCount > 0 {
+            try await ZIPWriter.pack(directoryURL: unpackedURL, to: normalizedURL)
+        } else {
+            // KindleGen writes beside its input, even when no normalization is needed.
+            try FileManager.default.copyItem(at: epubURL.resolvingSymlinksInPath(), to: normalizedURL)
+        }
         return normalizedURL
     }
 

@@ -5,6 +5,33 @@ import Testing
 @Suite("Conversion results")
 @MainActor
 struct ConversionResultTests {
+    @Test("A failed or cancelled commit preserves existing files and directories")
+    func outputCommit() async throws {
+        try await TestFileSystem.withTemporaryDirectory { directory in
+            let old = try TestFileSystem.writeText("old", named: "book.mobi", in: directory)
+            let new = directory.appendingPathComponent("new.mobi")
+            #expect(throws: (any Error).self) {
+                try ConversionWorkerSupport.commitOutput(from: new, to: old)
+            }
+            try "new".write(to: new, atomically: true, encoding: .utf8)
+            let cancelled = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                try ConversionWorkerSupport.commitOutput(from: new, to: old)
+            }
+            await #expect(throws: CancellationError.self) { try await cancelled.value }
+            #expect(try String(contentsOf: old, encoding: .utf8) == "old")
+
+            let folder = try TestFileSystem.createDirectory(named: "other.mobi", in: directory)
+            let marker = try TestFileSystem.writeText("keep", named: "marker", in: folder)
+            #expect(throws: (any Error).self) {
+                try ConversionWorkerSupport.commitOutput(from: new, to: folder)
+            }
+            #expect(try String(contentsOf: marker, encoding: .utf8) == "keep")
+            try ConversionWorkerSupport.commitOutput(from: new, to: old)
+            #expect(try String(contentsOf: old, encoding: .utf8) == "new")
+        }
+    }
+
     @Test("A failed batch never reports success", arguments: [1, 2])
     func failedBatch(concurrency: Int) async throws {
         let progress = ConversionProgress()
